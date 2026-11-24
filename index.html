@@ -63,6 +63,10 @@ label.chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15p
 .q button.p{background:var(--or);border-color:var(--or);color:var(--ink)}
 .bar{position:fixed;inset-inline:14px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:11}
 .so{opacity:.45}
+.cg{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.cgb{background:var(--sf);border:1.5px solid var(--rl);border-radius:16px;min-height:88px;padding:12px;font-weight:700;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.cgb span{font-size:12px;color:var(--mut);font-weight:400}
+.cgb:active{background:var(--soft)}
 #lg{max-width:360px;margin:14vh auto;padding:20px;text-align:center}
 #lg h1{font-size:34px;font-weight:800;margin-bottom:6px}
 </style>
@@ -97,7 +101,7 @@ const fd=d=>new Date(d).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'sho
 const p2=n=>String(n).padStart(2,'0');
 const dur=ms=>{ms=Math.max(0,Math.floor(ms/1000));return p2(Math.floor(ms/3600))+':'+p2(Math.floor(ms/60)%60)+':'+p2(ms%60)};
 const fm=n=>+(+n).toFixed(2),r2=n=>Math.round(n*100)/100,sum=(a,f)=>a.reduce((x,o)=>x+ +f(o),0);
-let S=ls.g('eo_s'),cats=[],items=[],periods=[],sales={},info={},V='home',SUB=null,cart={},NC=null,TABO='live',DATEO=new Date().toISOString().slice(0,10),curShift=null,OPEN=new Set(),LASTO=[],SH={};
+let MC=null,S=ls.g('eo_s'),cats=[],items=[],periods=[],sales={},info={},V='home',SUB=null,cart={},NC=null,TABO='live',DATEO=new Date().toISOString().slice(0,10),curShift=null,OPEN=new Set(),LASTO=[],SH={};
 
 async function api(p,o={},retry=1){
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+(S?S.a:K),'Content-Type':'application/json',Prefer:'return=representation',...(o.headers||{})}});
@@ -137,7 +141,7 @@ async function start(){
 
 /* ---------- navigation ---------- */
 const TITLES={home:'الرئيسية',orders:'الطلبات',new:'طلب جديد',shifts:'الشيفتات',more:'المزيد',menu:'القائمة',offers:'العروض والخصومات',sales:'إعدادات البيع',customers:'العملاء',info:'بيانات المطعم',deleted:'الطلبات المحذوفة'};
-function go(v,sub){V=v;SUB=sub||null;render()}
+function go(v,sub){V=v;SUB=sub||null;if(SUB=='menu')MC=null;render()}
 function back(){SUB=null;render()}
 function render(){
   const k=SUB||V;$('#ht').textContent=TITLES[k];$('#bk').hidden=!SUB;
@@ -159,11 +163,25 @@ async function figures(s){
   return{n:ok.length,cash,credit,inn,outs:sp,out,main:cash+inn,net:cash+inn-out};
 }
 function shiftCard(s,f){
+  window.CURF=f;
   return `<div class="pn"><div class="mut">🟢 شيفت مفتوح — ${esc(s.name)} (${esc(s.username)})</div><div class="tm tmr">${dur(Date.now()-new Date(s.started_at))}</div>
   <div class="fg"><div><span>إجمالي الدرج</span><b>${fm(f.main)} ج</b></div>
   ${f.outs.map(o=>`<div class="bad"><span>${esc(o.suppliers?.name||'مورد')}${o.note?' — '+esc(o.note):''}</span><span>−${fm(o.amount)}</span></div>`).join('')}
   <div class="net"><span>الصافي</span><span>${fm(f.net)} ج</span></div></div>
-  <div class="mut" style="margin-top:6px">${f.n} بون · مبيعات آجلة ${fm(f.credit)} ج · بدأ ${fd(s.started_at)}</div></div>`;
+  <div class="mut" style="margin-top:6px">${f.n} بون · مبيعات آجلة ${fm(f.credit)} ج · بدأ ${fd(s.started_at)}</div>
+  <button class="dng" onclick="closeShiftSheet()">إنهاء الشيفت</button></div>`;
+}
+function closeShiftSheet(){
+  const s=curShift,f=window.CURF;if(!s||!f)return;
+  sheet(`<h3>إنهاء الشيفت</h3><div class="mut">سيتوقف الكاشير عن العمل على هذا الشيفت. ملف PDF يُحفظ فقط عند إنهائه من الكاشير نفسه.</div>
+  <div class="fg"><div><span>إجمالي الدرج</span><b>${fm(f.main)} ج</b></div>${f.outs.map(o=>`<div class="bad"><span>${esc(o.suppliers?.name||'مورد')}</span><span>−${fm(o.amount)}</span></div>`).join('')}<div class="net"><span>الصافي المتوقع</span><span>${fm(f.net)} ج</span></div></div>
+  <label>المبلغ الموجود فعلاً في الدرج (ج)</label><input id="cc" type="number" inputmode="decimal" min="0" value="${fm(f.net)}">
+  <button class="big" onclick="doClose('${s.id}')">إنهاء الشيفت الآن</button>`);
+}
+async function doClose(id){
+  const v=$('#cc').value;if(v===''||!(+v>=0))return alert('اكتب رقماً صحيحاً');
+  if(!confirm('إنهاء الشيفت الآن؟'))return;
+  try{await rpc('close_shift',{p_id:id,p_counted:+v});closeSheet();curShift=null;render()}catch(e){alert('تعذر إنهاء الشيفت')}
 }
 async function homeV(){
   try{
@@ -182,14 +200,18 @@ async function shiftsV(){
   try{
     const [s]=await rest('shifts?select=*&status=eq.open');curShift=s||null;
     const f=s?await figures(s):null;
-    const [d,h]=await Promise.all([rpc('list_shift_defs'),rest('shifts?select=*&status=eq.closed&order=ended_at.desc&limit=15')]);
+    const [d,h]=await Promise.all([rpc('list_shift_defs'),rest('shifts?select=*&status=eq.closed&hidden=eq.false&order=ended_at.desc&limit=15')]);
     if(V!='shifts'||SUB)return;
     const keep=['sn','su','sp'].map(i=>$('#'+i)?$('#'+i).value:'');
     $('#main').innerHTML=(s?shiftCard(s,f):'<div class="pn"><b>لا يوجد شيفت مفتوح</b></div>')+
     `<h2>إنشاء شيفت جديد</h2><input id="sn" placeholder="اسم الشيفت (مثال: صباحي)" value="${esc(keep[0])}"><input id="su" placeholder="اسم المستخدم (بالإنجليزية)" autocapitalize="none" value="${esc(keep[1])}"><input id="sp" type="password" placeholder="كلمة المرور (4 أحرف على الأقل)" value="${esc(keep[2])}"><button class="big" style="margin-top:10px" onclick="mkShift()">إنشاء الشيفت</button>
     <h2>الشيفتات المتاحة</h2>${d.length?d.map(x=>`<div class="lr"><div class="t"><b>${esc(x.name)}</b> <span class="mut">(${esc(x.username)})</span></div><button class="bad" onclick="delDef('${x.id}')">حذف</button></div>`).join(''):'<p class="mut">لا توجد شيفتات بعد</p>'}
-    <h2>الشيفتات المنتهية</h2>${h.length?h.map(x=>{const df=+x.diff;return `<div class="lr" style="cursor:default"><div class="t"><b>${esc(x.name)}</b><div class="mut">${fd(x.started_at)} ← ${fd(x.ended_at)}</div><div class="mut">نقدي ${fm(x.cash_sales??x.sales)} + تحصيل ${fm(x.payments_in||0)} − موردين ${fm(x.payments_out||0)}</div></div><div style="text-align:end"><div>في الدرج ${fm(x.counted_cash)} ج</div><div class="${df==0?'good':'bad'}">${df==0?'مطابق ✔':(df>0?'زيادة ':'عجز ')+fm(Math.abs(df))+' ج'}</div></div></div>`}).join(''):'<p class="mut">لا توجد شيفتات منتهية</p>'}`;
+    <h2 style="display:flex;justify-content:space-between;align-items:center"><span>الشيفتات المنتهية</span>${h.length?'<button class="dng" style="width:auto;margin:0;padding:6px 14px;font-size:13px" onclick="clearShifts()">مسح القائمة</button>':''}</h2>${h.length?h.map(x=>{const df=+x.diff;return `<div class="lr" style="cursor:default"><div class="t"><b>${esc(x.name)}</b><div class="mut">${fd(x.started_at)} ← ${fd(x.ended_at)}</div><div class="mut">نقدي ${fm(x.cash_sales??x.sales)} + تحصيل ${fm(x.payments_in||0)} − موردين ${fm(x.payments_out||0)}</div></div><div style="text-align:end"><div>في الدرج ${fm(x.counted_cash)} ج</div><div class="${df==0?'good':'bad'}">${df==0?'مطابق ✔':(df>0?'زيادة ':'عجز ')+fm(Math.abs(df))+' ج'}</div></div></div>`}).join(''):'<p class="mut">لا توجد شيفتات منتهية</p>'}`;
   }catch(e){}
+}
+async function clearShifts(){
+  if(!confirm('مسح قائمة الشيفتات المنتهية من الشاشة؟ السجلات تبقى محفوظة في قاعدة البيانات.'))return;
+  try{await rest('shifts?status=eq.closed','PATCH',{hidden:true});shiftsV()}catch(e){fail()}
 }
 async function mkShift(){
   const n=$('#sn').value.trim(),u=$('#su').value.trim(),p=$('#sp').value;
@@ -264,12 +286,16 @@ function moreV(){
 async function reload(){await loadAll();render()}
 const fail=()=>alert('لم يتم الحفظ، حاول مرة أخرى');
 
-/* menu editor, with the offer (old price) option */
+/* menu editor: category buttons first, then the items, with the offer (old price) option */
 function menuV(){
-  $('#main').innerHTML=cats.map(c=>`<h2 style="display:flex;justify-content:space-between"><span>${esc(c.name_ar)}${c.active?'':' <span class="mut">(مخفي)</span>'}</span><button class="mut" onclick="editCat('${c.id}')">✎</button></h2>`+
+  const c=MC&&cats.find(x=>x.id==MC);
+  if(!c){MC=null;
+    $('#main').innerHTML=`<div class="cg">${cats.map(c=>`<button class="cgb ${c.active?'':'so'}" onclick="MC='${c.id}';menuV()">${esc(c.name_ar)}<span>${items.filter(i=>i.category_id==c.id).length} صنف${c.active?'':' · مخفي'}</span></button>`).join('')}</div><button class="big" onclick="editCat('')">+ قسم جديد</button>`;
+    return;
+  }
+  $('#main').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><button class="mut" style="font-weight:600;font-size:15px" onclick="MC=null;menuV()">→ الأقسام</button><button class="mut" style="font-weight:600;font-size:15px" onclick="editCat('${c.id}')">✎ تعديل القسم</button></div><h2 style="margin-top:10px">${esc(c.name_ar)}${c.id=='extras'?' <span class="mut">(تظهر للعميل كزر إضافات)</span>':''}</h2>`+
     items.filter(i=>i.category_id==c.id).map(i=>`<div class="lr ${i.available?'':'so'}" onclick="editItem('${i.id}')"><div class="t"><b>${esc(i.name_ar)}</b>${i.available?'':' <span class="mut">(نفد)</span>'}</div><div>${priceHtml(i)}</div></div>`).join('')+
-    `<button class="mut" style="padding:10px 2px;font-weight:600" onclick="editItem('','${c.id}')">+ صنف جديد</button>`).join('')+
-  `<button class="big" onclick="editCat('')">+ قسم جديد</button>`;
+    `<button class="big" onclick="editItem('','${c.id}')">+ صنف جديد</button>`;
 }
 function editItem(id,cid){
   const i=id?item(id):{category_id:cid,name_ar:'',price:'',old_price:null,available:true};
@@ -297,7 +323,7 @@ async function saveCat(id){
   const n=$('#cn2').value.trim();if(!n)return;
   try{id?await rest('categories?id=eq.'+id,'PATCH',{name_ar:n,active:$('#ca').checked}):await rest('categories','POST',{id:'c'+Date.now(),name_ar:n,active:$('#ca').checked,sort:cats.length+1});closeSheet();reload()}catch(e){fail()}
 }
-async function delCat(id){if(!confirm('حذف القسم وكل أصنافه؟'))return;try{await rest('categories?id=eq.'+id,'DELETE');cart={};closeSheet();reload()}catch(e){fail()}}
+async function delCat(id){if(!confirm('حذف القسم وكل أصنافه؟'))return;try{await rest('categories?id=eq.'+id,'DELETE');cart={};MC=null;closeSheet();reload()}catch(e){fail()}}
 
 /* offers: discount periods (owner only) */
 function offersV(){
