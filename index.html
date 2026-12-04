@@ -67,8 +67,9 @@ label.chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15p
 .cgb{background:var(--sf);border:1.5px solid var(--rl);border-radius:16px;min-height:88px;padding:12px;font-weight:700;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .cgb span{font-size:12px;color:var(--mut);font-weight:400}
 .cgb:active{background:var(--soft)}
-#lg{max-width:360px;margin:14vh auto;padding:20px;text-align:center}
-#lg h1{font-size:34px;font-weight:800;margin-bottom:6px}
+#lg,#mf{max-width:360px;margin:8vh auto;padding:20px;text-align:center}
+#lg{margin-top:14vh}
+#lg h1,#mf h1{font-size:34px;font-weight:800;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@ label.chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15p
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" onkeydown="if(event.key=='Enter')login()">
   <button class="big" onclick="login()">دخول</button>
 </div>
+<div id="mf" hidden></div>
 <div id="app" hidden>
   <header><button id="bk" onclick="back()" hidden>→</button><span id="ht"></span></header>
   <main id="main"></main>
@@ -101,7 +103,8 @@ const fd=d=>new Date(d).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'sho
 const p2=n=>String(n).padStart(2,'0');
 const dur=ms=>{ms=Math.max(0,Math.floor(ms/1000));return p2(Math.floor(ms/3600))+':'+p2(Math.floor(ms/60)%60)+':'+p2(ms%60)};
 const fm=n=>+(+n).toFixed(2),r2=n=>Math.round(n*100)/100,sum=(a,f)=>a.reduce((x,o)=>x+ +f(o),0);
-let MC=null,S=ls.g('eo_s'),cats=[],items=[],periods=[],sales={},info={},V='home',SUB=null,cart={},NC=null,TABO='live',DATEO=new Date().toISOString().slice(0,10),curShift=null,OPEN=new Set(),LASTO=[],LASTD=[],SH={};
+const claims=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch(e){return {}}};
+let CF='',MC=null,S=ls.g('eo_s'),cats=[],items=[],periods=[],sales={},info={},V='home',SUB=null,cart={},NC=null,TABO='live',DATEO=new Date().toISOString().slice(0,10),curShift=null,OPEN=new Set(),LASTO=[],LASTD=[],SH={};
 
 async function api(p,o={},retry=1){
   const r=await fetch(U+p,{...o,headers:{apikey:K,Authorization:'Bearer '+(S?S.a:K),'Content-Type':'application/json',Prefer:'return=representation',...(o.headers||{})}});
@@ -120,7 +123,7 @@ async function refreshTok(){
   try{const r=await fetch(U+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:S.r})});
   const d=await r.json();if(!r.ok)return 0;S={a:d.access_token,r:d.refresh_token};ls.s('eo_s',S);return 1}catch(e){return 0}
 }
-function logout(){S=null;ls.s('eo_s',null);$('#app').hidden=true;$('#lg').hidden=false}
+function logout(){S=null;ls.s('eo_s',null);$('#app').hidden=true;$('#mf').hidden=true;$('#lg').hidden=false}
 
 /* ---------- shared data and prices ---------- */
 async function loadAll(){
@@ -135,20 +138,27 @@ function eff(i){
 }
 const priceHtml=i=>{const e=eff(i),g=reg(i);return e<g?`<span class="old">${fm(g)}</span><span class="new">${fm(e)} ج</span>`:`<b>${fm(e)} ج</b>`};
 async function start(){
+  if(S&&claims(S.a).aal!='aal2'){
+    let ok=false;try{ok=await rpc('is_admin_user')}catch(e){}
+    if(!ok){logout();alert('هذا الحساب ليس حساب أدمن. سجّل الدخول بحساب الأدمن.');return}
+    try{await mfaScreen()}catch(e){logout();alert('تعذر بدء التحقق. تأكد من الإنترنت وحاول مرة أخرى.')}
+    return;
+  }
   try{await loadAll()}catch(e){return logout()}
-  $('#lg').hidden=true;$('#app').hidden=false;go('home');
+  $('#lg').hidden=true;$('#mf').hidden=true;$('#app').hidden=false;go('home');
 }
 
 /* ---------- navigation ---------- */
-const TITLES={home:'الرئيسية',orders:'الطلبات',new:'طلب جديد',shifts:'الشيفتات',more:'المزيد',menu:'القائمة',offers:'العروض والخصومات',sales:'إعدادات البيع',customers:'العملاء',info:'بيانات المطعم',deleted:'الطلبات المحذوفة',suppliers:'الموردين'};
-function go(v,sub){V=v;SUB=sub||null;if(SUB=='menu')MC=null;render()}
-function back(){SUB=null;render()}
+const TITLES={home:'الرئيسية',orders:'الطلبات',new:'طلب جديد',shifts:'الشيفتات',more:'المزيد',menu:'القائمة',offers:'العروض والخصومات',sales:'إعدادات البيع',customers:'العملاء',info:'بيانات المطعم',deleted:'الطلبات المحذوفة',suppliers:'الموردين',settings:'الإعدادات'};
+function go(v,sub){V=v;SUB=sub||null;if(SUB=='menu')MC=null;if(SUB=='customers')CF='';if(SUB!='settings')SETOK=false;render()}
+function back(){SUB=null;SETOK=false;render()}
 function render(){
   const k=SUB||V;$('#ht').textContent=TITLES[k];$('#bk').hidden=!SUB;
   document.querySelectorAll('#nv button').forEach(b=>b.classList.toggle('on',b.dataset.v==V));
   scrollTo(0,0);
-  if(SUB)return({menu:menuV,offers:offersV,sales:salesV,customers:custV,suppliers:suppV,info:infoV,deleted:delV})[SUB]();
+  if(SUB)return({menu:menuV,offers:offersV,sales:salesV,customers:custV,suppliers:suppV,settings:settingsEntry,info:infoV,deleted:delV})[SUB]();
   ({home:homeV,orders:ordersV,new:newV,shifts:shiftsV,more:moreV})[V]();
+  if(V=='new')chkCashier();
 }
 function sheet(h){$('#sh').innerHTML=h;$('#ov').classList.add('on')}
 function closeSheet(){$('#ov').classList.remove('on')}
@@ -279,19 +289,20 @@ function odetail(o,ro){
   ${!ro&&!['done','cancelled'].includes(o.status)?`<div class="two" style="margin-top:10px"><button class="big" style="margin:0;padding:10px" onclick="setOrder('${o.id}','done')">تم التسليم</button><button class="dng" style="margin:0" onclick="setOrder('${o.id}','cancelled')">إلغاء الطلب</button></div>`:''}</div>`;
 }
 
+
 /* ---------- new phone order ---------- */
 function newV(){
   const act=cats.filter(c=>c.active&&items.some(i=>i.category_id==c.id));
   if(!act.some(c=>c.id==NC))NC=act[0]&&act[0].id;
   const n=sum(Object.entries(cart),e=>e[1]),tot=sum(Object.entries(cart),e=>eff(item(e[0]))*e[1]);
-  $('#main').innerHTML=`<div class="cc">${act.map(c=>`<button class="${c.id==NC?'on':''}" onclick="NC='${c.id}';newV()">${esc(c.name_ar)}</button>`).join('')}</div>`+
+  $('#main').innerHTML=`<div class="cbn">${cashWarn()}</div><div class="cc">${act.map(c=>`<button class="${c.id==NC?'on':''}" onclick="NC='${c.id}';newV()">${esc(c.name_ar)}</button>`).join('')}</div>`+
   items.filter(i=>i.category_id==NC).map(i=>`<div class="lr ${i.available?'':'so'}" style="cursor:default"><div class="t"><b>${esc(i.name_ar)}</b><div>${priceHtml(i)}</div></div>${i.available?`<div class="q">${cart[i.id]?`<button onclick="cq('${i.id}',-1)">−</button>${cart[i.id]}`:''}<button class="p" onclick="cq('${i.id}',1)">+</button></div>`:'<span class="mut">نفد</span>'}</div>`).join('')+
   (n?`<div class="bar"><button class="big" style="margin:0" onclick="checkout()">مراجعة وإرسال · ${n} · ${fm(tot)} ج</button></div>`:'');
 }
 function cq(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];newV()}
 function checkout(){
   const es=Object.entries(cart),tot=sum(es,e=>eff(item(e[0]))*e[1]);
-  sheet(`<h3>مراجعة الطلب</h3>${es.map(([id,q])=>{const i=item(id);return `<div class="lr" style="cursor:default"><div class="t">${esc(i.name_ar)}</div><div class="q"><button onclick="cq2('${id}',-1)">−</button>${q}<button class="p" onclick="cq2('${id}',1)">+</button></div><b>${fm(eff(i)*q)}</b></div>`}).join('')}
+  sheet(`<div class="cbn">${cashWarn()}</div><h3>مراجعة الطلب</h3>${es.map(([id,q])=>{const i=item(id);return `<div class="lr" style="cursor:default"><div class="t">${esc(i.name_ar)}</div><div class="q"><button onclick="cq2('${id}',-1)">−</button>${q}<button class="p" onclick="cq2('${id}',1)">+</button></div><b>${fm(eff(i)*q)}</b></div>`}).join('')}
   <div class="tt" style="margin-top:10px"><span>المجموع</span><span>${fm(tot)} ج</span></div><div class="mut">الخصم والضريبة (إن وجدا) يُحسبان عند الإرسال.</div>
   <input id="cn" placeholder="اسم العميل (اختياري)" maxlength="80"><input id="cp" type="tel" placeholder="رقم العميل (اختياري)" maxlength="15"><textarea id="co" rows="2" placeholder="ملاحظات على الطلب" maxlength="300"></textarea>
   <button class="big" id="sb" onclick="send()">إرسال للكاشير</button>`);
@@ -308,7 +319,7 @@ async function send(){
 /* ---------- more ---------- */
 function moreV(){
   const R=(k,i,t,d)=>`<div class="lr" onclick="go('more','${k}')"><div class="t"><b>${i} ${t}</b><div class="mut">${d}</div></div><span class="mut">‹</span></div>`;
-  $('#main').innerHTML=R('menu','🍔','القائمة','الأصناف والأسعار والأقسام والعروض على الصنف')+R('offers','🏷️','العروض والخصومات','خصم بنسبة في فترة محددة')+R('sales','⚙️','إعدادات البيع','الضريبة والخصم العام وتعديل السعر')+R('customers','👥','العملاء','مميزون وآجل، وإضافتهم وحساباتهم')+R('suppliers','🚚','الموردين','إضافة الموردين وما يوردونه')+R('info','📞','بيانات المطعم','الهاتف والعنوان وفيسبوك')+R('deleted','🗑️','الطلبات المحذوفة','تفاصيل الطلب وسبب الحذف')+
+  $('#main').innerHTML=R('menu','🍔','القائمة','الأصناف والأسعار والأقسام والعروض على الصنف')+R('offers','🏷️','العروض والخصومات','خصم بنسبة في فترة محددة')+R('sales','⚙️','إعدادات البيع','الضريبة والخصم العام وتعديل السعر')+R('customers','👥','العملاء','مميزون وآجل، وإضافتهم وحساباتهم')+R('suppliers','🚚','الموردين','إضافة الموردين وما يوردونه')+R('info','📞','بيانات المطعم','الهاتف والعنوان وفيسبوك')+R('deleted','🗑️','الطلبات المحذوفة','تفاصيل الطلب وسبب الحذف')+R('settings','🔐','الإعدادات','الحسابات وكلمة المرور وتطبيق المصادقة')+
   `<button class="dng" style="margin-top:22px" onclick="logout()">تسجيل الخروج</button>`;
 }
 
@@ -400,34 +411,52 @@ async function custV(){
     const [cs,os,ps]=await Promise.all([rest('customers?select=*&order=name'),rest('orders?select=customer_id,total&payment_type=eq.credit&deleted_at=is.null&status=neq.cancelled'),rest('customer_payments?select=customer_id,amount')]);
     window.CB=Object.fromEntries(cs.map(c=>[c.id,sum(os.filter(o=>o.customer_id==c.id),o=>o.total)-sum(ps.filter(p=>p.customer_id==c.id),p=>p.amount)]));window.CS=cs;
     if(SUB!='customers')return;
-    $('#main').innerHTML=`<button class="big" style="margin-top:0" onclick="editCust('')">+ عميل جديد</button>`+(cs.length?cs.map(c=>`<div class="lr" onclick="custSheet('${c.id}')"><div class="t"><b>${esc(c.name)}</b> ${c.is_special?'<span class="chip on">مميز</span>':''} ${c.has_credit?'<span class="chip">آجل</span>':''}<div class="mut">${esc(c.phone)}</div></div>${c.has_credit?`<b class="${CB[c.id]>0?'bad':''}">${fm(CB[c.id])} ج</b>`:''}</div>`).join(''):'<p class="mut" style="margin-top:14px">لا يوجد عملاء بعد. أضف عميلاً مميزاً أو آجلاً.</p>');
+    const K3={special:['⭐','عميل مميز',c=>c.is_special],credit:['💳','آجل عميل',c=>c.has_credit],staff:['👷','آجل موظف',c=>c.is_staff]};
+    if(!CF){
+      $('#main').innerHTML=`<div class="cg" style="grid-template-columns:1fr">${Object.entries(K3).map(([k,v])=>`<button class="cgb" onclick="CF='${k}';custV()"><span style="font-size:34px;color:inherit">${v[0]}</span>${v[1]}<span>${cs.filter(v[2]).length} مسجّل</span></button>`).join('')}</div>`;
+      return;
+    }
+    const v=K3[CF],list=cs.filter(v[2]);
+    $('#main').innerHTML=`<button class="mut" style="font-weight:600;font-size:15px" onclick="CF='';custV()">→ رجوع</button><h2 style="margin-top:6px">${v[1]}</h2><button class="big" style="margin-top:0" onclick="editCust('','${CF}')">+ إنشاء ${v[1]}</button>`+
+    (list.length?list.map(c=>`<div class="lr" onclick="custSheet('${c.id}')"><div class="t"><b>${esc(c.name)}</b><div class="mut">${esc(c.phone)}${c.address?' · '+esc(c.address):''}</div></div>${CF!='special'?`<b class="${CB[c.id]>0?'bad':''}">${fm(CB[c.id])} ج</b>`:''}</div>`).join(''):'<p class="mut" style="margin-top:14px">لا يوجد أحد بعد.</p>');
   }catch(e){}
 }
 
 async function custSheet(id){
-  const c=CS.find(x=>x.id==id);
-  const [os,ps]=c.has_credit?await Promise.all([rest('orders?select=bon_no,total,created_at&customer_id=eq.'+id+'&payment_type=eq.credit&deleted_at=is.null&status=neq.cancelled&order=created_at.desc'),rest('customer_payments?select=amount,note,created_at&customer_id=eq.'+id+'&order=created_at.desc')]):[[],[]];
-  sheet(`<h3>${esc(c.name)}</h3><div class="mut">${esc(c.phone)} · ${c.is_special?'عميل مميز':''}${c.is_special&&c.has_credit?' · ':''}${c.has_credit?'عميل آجل':''}</div>`+
-  (c.has_credit?`<div class="tt" style="margin:10px 0"><span>المتبقي عليه</span><span class="${CB[id]>0?'bad':'good'}">${fm(CB[id])} ج</span></div>
-  <label>تسجيل دفعة</label><div class="two"><input id="cpa" type="number" inputmode="decimal" min="1" placeholder="المبلغ"><input id="cpn" placeholder="ملاحظة"></div><button class="big" style="margin-top:8px" onclick="payCust('${id}')">تسجيل الدفعة</button>
-  <h2>مشتريات آجلة</h2>${os.map(o=>`<div class="sm"><span>بون ${o.bon_no||'-'} · ${fd(o.created_at)}</span><span>${fm(o.total)}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}
-  <h2>الدفعات</h2>${ps.map(p=>`<div class="sm"><span>${fd(p.created_at)} ${esc(p.note)}</span><span class="good">${fm(p.amount)}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}`:'')+
-  `<button class="dng" onclick="editCust('${id}')">تعديل بيانات العميل</button>`);
+  const c=CS.find(x=>x.id==id),cr=c.has_credit||c.is_staff;
+  const [os,ps]=cr?await Promise.all([rest('orders?select=id,bon_no,total,created_at,hidden,order_items(*)&customer_id=eq.'+id+'&payment_type=eq.credit&deleted_at=is.null&status=neq.cancelled&order=created_at.desc'),rest('customer_payments?select=amount,note,created_at,hidden&customer_id=eq.'+id+'&order=created_at.desc')]):[[],[]];
+  const vo=os.filter(o=>!o.hidden),vp=ps.filter(p=>!p.hidden),carry=sum(os.filter(o=>o.hidden),o=>o.total)-sum(ps.filter(p=>p.hidden),p=>p.amount);
+  const kinds=[c.is_special?'عميل مميز':'',c.has_credit?'آجل عميل':'',c.is_staff?'آجل موظف':''].filter(Boolean).join(' · ');
+  sheet(`<h3>${esc(c.name)}</h3><div class="mut">${esc(c.phone)}${c.address?' · '+esc(c.address):''} · ${kinds}</div>`+
+  (cr?`<div class="tt" style="margin:10px 0"><span>المتبقي عليه</span><span class="${CB[id]>0?'bad':'good'}">${fm(CB[id])} ج</span></div>
+  <label>تسجيل دفعة${c.is_staff?' (أو خصم من المرتب)':''}</label><div class="two"><input id="cpa" type="number" inputmode="decimal" min="1" placeholder="المبلغ"><input id="cpn" placeholder="ملاحظة"></div><button class="big" style="margin-top:8px" onclick="payCust('${id}')">تسجيل الدفعة</button>
+  <h2 style="display:flex;justify-content:space-between;align-items:center"><span>ما أخذه (اضغط للتفاصيل)</span>${vo.length||vp.length?`<button class="dng" style="width:auto;margin:0;padding:6px 14px;font-size:13px" onclick="clearCust('${id}')">مسح القائمة</button>`:''}</h2>
+  ${carry?`<div class="sm"><span>رصيد سابق (من قائمة ممسوحة)</span><span>${fm(carry)}</span></div>`:''}
+  ${vo.map(o=>`<div class="sm" style="cursor:pointer;padding:6px 0" onclick="const e=document.getElementById('pi_${o.id}');e.hidden=!e.hidden"><span>بون ${o.bon_no||'-'} · ${fd(o.created_at)} ▾</span><b>${fm(o.total)}</b></div><div id="pi_${o.id}" hidden style="padding:2px 12px 8px;border-inline-start:3px solid var(--or)">${(o.order_items||[]).map(l=>`<div class="sm"><span>${l.qty} × ${esc(l.name_ar)}${l.notes?' ('+esc(l.notes)+')':''}</span><span>${fm(l.price*l.qty)}</span></div>`).join('')}</div>`).join('')||'<p class="mut">لا يوجد</p>'}
+  <h2>الدفعات</h2>${vp.map(p=>`<div class="sm"><span>${fd(p.created_at)} ${esc(p.note)}</span><span class="good">${fm(p.amount)}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}`:'')+
+  `<button class="dng" onclick="editCust('${id}')">تعديل البيانات</button>`);
 }
-function editCust(id){
-  const c=id?CS.find(x=>x.id==id):{name:'',phone:'',is_special:false,has_credit:false};
-  sheet(`<h3>${id?'تعديل عميل':'عميل جديد'}</h3><label>الاسم</label><input id="kn" value="${esc(c.name)}"><label>رقم الموبايل</label><input id="kp" type="tel" inputmode="tel" value="${esc(c.phone)}">
-  <label class="chk" style="margin-top:14px"><input id="ks" type="checkbox" ${c.is_special?'checked':''}> عميل مميز: يطلب كثيراً، تُحفظ بياناته ويختاره الكاشير فتُكتب بياناته تلقائياً</label>
-  <label class="chk"><input id="kc" type="checkbox" ${c.has_credit?'checked':''}> عميل آجل: يطلب الآن ويدفع لاحقاً</label>
-  <button class="big" onclick="saveCust('${id}')">حفظ</button>${id?`<button class="dng" onclick="delCust('${id}')">حذف العميل</button>`:''}`);
+async function clearCust(id){
+  const bal=CB[id]||0;
+  if(!confirm(bal>0?'على هذا الحساب رصيد '+fm(bal)+' ج. مسح القائمة يخفي السجل فقط، ويبقى الرصيد محسوباً كـ«رصيد سابق». متابعة؟':'مسح قائمة هذا الحساب؟ السجلات تبقى محفوظة.'))return;
+  try{await rest('orders?customer_id=eq.'+id+'&payment_type=eq.credit','PATCH',{hidden:true});await rest('customer_payments?customer_id=eq.'+id,'PATCH',{hidden:true});closeSheet();custV()}catch(e){fail()}
 }
-async function saveCust(id){
-  const n=$('#kn').value.trim(),p=$('#kp').value.trim(),s=$('#ks').checked,c=$('#kc').checked;
-  if(!n)return alert('اكتب اسم العميل');
-  if(!s&&!c)return alert('اختر نوع العميل: مميز أو آجل (أو الاثنين)');
-  const b={name:n,phone:p,is_special:s,has_credit:c};
-  try{id?await rest('customers?id=eq.'+id,'PATCH',b):await rest('customers','POST',b);closeSheet();custV()}catch(e){alert('تعذر الحفظ. العملاء يضيفهم الأونر فقط.')}
+
+function editCust(id,kind){
+  const c=id?CS.find(x=>x.id==id):{name:'',phone:'',address:''};
+  const T3={special:'عميل مميز',credit:'آجل عميل',staff:'آجل موظف'};
+  sheet(`<h3>${id?'تعديل البيانات':'إنشاء '+T3[kind]}</h3><label>الاسم</label><input id="kn" value="${esc(c.name)}"><label>رقم الموبايل</label><input id="kp" type="tel" inputmode="tel" value="${esc(c.phone)}"><label>العنوان</label><input id="ka" value="${esc(c.address)}">
+  <button class="big" onclick="saveCust('${id}','${kind||''}')">حفظ</button>${id?`<button class="dng" onclick="delCust('${id}')">حذف</button>`:''}`);
 }
+
+async function saveCust(id,kind){
+  const n=$('#kn').value.trim(),p=$('#kp').value.trim(),a=$('#ka').value.trim();
+  if(!n)return alert('اكتب الاسم');
+  const b={name:n,phone:p,address:a};
+  if(!id)Object.assign(b,{is_special:kind=='special',has_credit:kind=='credit',is_staff:kind=='staff'});
+  try{id?await rest('customers?id=eq.'+id,'PATCH',b):await rest('customers','POST',b);closeSheet();custV()}catch(e){alert('تعذر الحفظ. تأكد أنك مسجّل بحساب أدمن وأدخلت كود تطبيق المصادقة.')}
+}
+
 async function delCust(id){
   if((CB[id]||0)>0&&!confirm('على هذا العميل رصيد غير مدفوع. حذفه يفقد ربط مشترياته. هل تريد المتابعة؟'))return;
   if(!confirm('حذف هذا العميل؟'))return;
@@ -478,6 +507,131 @@ function drawDel(){
   $('#main').innerHTML=LASTD.length?LASTD.map(o=>`<div class="oc"><div class="hd" onclick="togD('${o.id}')"><div><b>بون ${o.bon_no||'-'}</b> <span class="mut">${SRC[o.source]}</span><div class="mut">${esc(o.deleted_reason)}</div></div><div style="text-align:end"><b>${fm(o.total)} ج</b><div class="mut">${fd(o.deleted_at)}</div></div></div>${OPEN.has(o.id)?`<div class="dt"><div class="bad"><b>سبب الحذف:</b> ${esc(o.deleted_reason)}</div><div class="mut">حذفه: ${esc(o.deleted_by)} · ${fd(o.deleted_at)}</div></div>`+odetail(o,true):''}</div>`).join(''):'<p class="mut">لا توجد طلبات محذوفة</p>';
 }
 function togD(id){OPEN.has(id)?OPEN.delete(id):OPEN.add(id);drawDel()}
+
+/* ---------- login step 2: authenticator app code ---------- */
+async function gt(path,method,body){
+  const r=await fetch(U+'/auth/v1/'+path,{method:method||'GET',headers:{apikey:K,Authorization:'Bearer '+S.a,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const t=await r.text(),j=t?JSON.parse(t):{};
+  if(!r.ok)throw new Error(j.msg||j.message||j.error_description||j.error||'error');
+  return j;
+}
+let MF=null;
+function mfShow(h){$('#lg').hidden=true;$('#app').hidden=true;$('#mf').hidden=false;$('#mf').innerHTML=h}
+const mfInput=()=>`<input id="mfc" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="text-align:center;font-size:26px;letter-spacing:6px" onkeydown="if(event.key=='Enter')mfaVerify()"><button class="big" onclick="mfaVerify()">تأكيد</button><button class="dng" onclick="logout()">رجوع</button>`;
+async function mfaScreen(){
+  const me=await gt('user'),fs=(me.factors||[]).filter(f=>f.factor_type=='totp'),ok=fs.find(f=>f.status=='verified');
+  for(const f of fs.filter(f=>f.status!='verified'))try{await gt('factors/'+f.id,'DELETE')}catch(e){}
+  if(ok){MF={id:ok.id};mfShow(`<h1>EL-BOSHO</h1><div class="mut" style="margin-bottom:10px">افتح تطبيق المصادقة واكتب الكود المكوّن من 6 أرقام</div>`+mfInput());return}
+  const e=await gt('factors','POST',{factor_type:'totp',friendly_name:'EL-BOSHO '+Date.now(),issuer:'EL-BOSHO'});
+  MF={id:e.id};
+  const qr=String(e.totp.qr_code).startsWith('<svg')?'data:image/svg+xml;utf8,'+encodeURIComponent(e.totp.qr_code):e.totp.qr_code;
+  mfShow(`<h1>EL-BOSHO</h1><div class="mut">ربط تطبيق المصادقة (مرة واحدة فقط)</div>
+  <div style="text-align:start;margin:12px 0;line-height:1.9">١) افتح تطبيق المصادقة واختر إضافة حساب ثم مسح رمز QR.<br>٢) امسح الرمز التالي، ثم اكتب الكود المكوّن من 6 أرقام الظاهر في التطبيق.</div>
+  <img src="${qr}" alt="QR" style="width:210px;height:210px;background:#fff;padding:8px;border-radius:12px">
+  <div class="mut" style="direction:ltr;word-break:break-all;margin:8px 0">${esc(e.totp.secret)}</div>`+mfInput());
+}
+async function mfaVerify(){
+  const code=$('#mfc').value.trim();
+  if(!/^\d{6}$/.test(code))return alert('اكتب الكود المكوّن من 6 أرقام');
+  try{
+    const ch=await gt('factors/'+MF.id+'/challenge','POST',{});
+    const r=await gt('factors/'+MF.id+'/verify','POST',{challenge_id:ch.id,code});
+    S={a:r.access_token,r:r.refresh_token};ls.s('eo_s',S);
+    try{await rpc('set_mfa_required',{p:true})}catch(e){}
+    $('#mf').hidden=true;start();
+  }catch(e){alert('الكود غير صحيح أو انتهت صلاحيته. اكتب الكود الجديد الظاهر في التطبيق.')}
+}
+
+/* ---------- settings: locked with a password (first time: 1234) ---------- */
+let SETOK=false;
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function pwHash(){const r=await rest('admin_prefs?select=value&key=eq.settings_pw');return r[0]?r[0].value.h:await sha('1234')}
+function settingsEntry(){
+  if(SETOK)return settingsV();
+  $('#main').innerHTML='<p class="mut">الإعدادات مقفلة.</p><button class="big" onclick="settingsGate()">إدخال كلمة المرور</button>';
+  settingsGate();
+}
+function settingsGate(){
+  sheet(`<h3>🔐 الإعدادات</h3><label>كلمة مرور الإعدادات</label><input id="sgp" type="password" inputmode="numeric" autocomplete="off" onkeydown="if(event.key=='Enter')settingsOpen()"><div class="mut" style="margin-top:6px">أول مرة: 1234 (يمكنك تغييرها من الداخل).</div><button class="big" onclick="settingsOpen()">دخول</button>`);
+}
+async function settingsOpen(){
+  let cur;try{cur=await pwHash()}catch(e){return alert('تعذر التحقق، حاول مرة أخرى')}
+  if(await sha($('#sgp').value)!=cur)return alert('كلمة المرور غير صحيحة');
+  SETOK=true;closeSheet();settingsV();
+}
+async function fnCall(b){
+  const r=await fetch(U+'/functions/v1/admin-accounts',{method:'POST',headers:{apikey:K,Authorization:'Bearer '+S.a,'Content-Type':'application/json'},body:JSON.stringify(b)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||'error');
+  return j;
+}
+async function settingsV(){
+  if(SUB!='settings')return;
+  $('#main').innerHTML='<p class="mut">جاري التحميل…</p>';
+  let ac=[],me={};
+  try{ac=(await fnCall({action:'list'})).accounts}catch(e){}
+  try{me=await gt('user')}catch(e){}
+  if(SUB!='settings')return;
+  $('#main').innerHTML=`<h2 style="margin-top:0">حسابي</h2><div class="mut">${esc(me.email)}</div>
+  <label>بريد الدخول الجديد</label><input id="se" type="email" autocomplete="off" placeholder="name@example.com"><button class="big" style="margin-top:8px" onclick="chgEmail()">تغيير البريد</button>
+  <label>كلمة مرور جديدة للحساب (8 أحرف على الأقل)</label><input id="sp1" type="password" autocomplete="new-password"><button class="big" style="margin-top:8px" onclick="chgPass()">تغيير كلمة مرور الحساب</button>
+  <h2>حسابات الأدمن</h2>${ac.map(a=>`<div class="lr" style="cursor:default"><div class="t"><b>${esc(a.email)}</b>${a.self?' <span class="chip on">أنت</span>':''}</div>${a.self?'':`<button class="bad" onclick="delAcct('${a.id}')">حذف</button>`}</div>`).join('')||'<p class="mut">تعذر تحميل الحسابات</p>'}
+  <button class="big" onclick="newAcct()">+ إنشاء حساب أدمن</button>
+  <h2>كلمة مرور الإعدادات</h2><input id="sw0" type="password" placeholder="الحالية" autocomplete="off"><input id="sw1" type="password" placeholder="الجديدة (4 أحرف على الأقل)" autocomplete="off"><button class="big" style="margin-top:8px" onclick="chgSetPw()">تغيير كلمة مرور الإعدادات</button>
+  <h2>تطبيق المصادقة</h2><div class="mut">إذا غيّرت هاتفك أو فقدت التطبيق، أعد الربط.</div><button class="dng" onclick="relink()">إعادة ربط تطبيق المصادقة</button>
+  <h2>نسخة احتياطية</h2><div class="mut">ملف يحتوي على القائمة والطلبات والعملاء والموردين والشيفتات والمدفوعات. احتفظ به في مكان آمن (Google Drive مثلاً).</div><button id="bkb" class="big" onclick="downloadBackup()">💾 تنزيل نسخة احتياطية الآن</button>`;
+}
+async function chgEmail(){
+  const e=$('#se').value.trim();if(!e)return;
+  if(!confirm('تغيير بريد الدخول إلى '+e+'؟'))return;
+  try{await fnCall({action:'set_email',email:e});alert('تم تغيير البريد. استخدمه في تسجيل الدخول القادم.');settingsV()}catch(x){alert('تعذر التغيير: '+x.message)}
+}
+async function chgPass(){
+  const p=$('#sp1').value;if(p.length<8)return alert('كلمة المرور 8 أحرف على الأقل');
+  try{await fnCall({action:'set_password',password:p});$('#sp1').value='';alert('تم تغيير كلمة مرور الحساب.')}catch(x){alert('تعذر التغيير: '+x.message)}
+}
+function newAcct(){
+  sheet(`<h3>إنشاء حساب أدمن</h3><label>البريد الإلكتروني</label><input id="ne" type="email" autocomplete="off"><label>كلمة المرور (8 أحرف على الأقل)</label><input id="np" type="password" autocomplete="new-password"><div class="mut" style="margin-top:6px">عند أول دخول يربط صاحب الحساب تطبيق المصادقة بنفسه.</div><button class="big" onclick="saveAcct()">إنشاء</button>`);
+}
+async function saveAcct(){
+  try{await fnCall({action:'create',email:$('#ne').value,password:$('#np').value});closeSheet();settingsV()}catch(x){alert('تعذر الإنشاء: '+x.message)}
+}
+async function delAcct(id){
+  if(!confirm('حذف هذا الحساب نهائياً؟'))return;
+  try{await fnCall({action:'delete',id});settingsV()}catch(x){alert('تعذر الحذف: '+x.message)}
+}
+async function chgSetPw(){
+  const o=$('#sw0').value,n=$('#sw1').value;
+  if(n.length<4)return alert('كلمة مرور الإعدادات 4 أحرف على الأقل');
+  try{
+    if(await sha(o)!=await pwHash())return alert('كلمة المرور الحالية غير صحيحة');
+    await api('/rest/v1/admin_prefs?on_conflict=key',{method:'POST',body:JSON.stringify({key:'settings_pw',value:{h:await sha(n)}}),headers:{Prefer:'resolution=merge-duplicates,return=representation'}});
+    $('#sw0').value=$('#sw1').value='';alert('تم تغيير كلمة مرور الإعدادات.');
+  }catch(x){alert('تعذر التغيير')}
+}
+async function pageAll(p,order){let all=[],o=0;for(;;){const r=await rest(p+(p.includes('?')?'&':'?')+'order='+order+'&limit=1000&offset='+o);all=all.concat(r);if(r.length<1000)return all;o+=1000}}
+async function downloadBackup(){
+  const b=$('#bkb');if(b){b.disabled=true;b.textContent='جاري التجهيز…'}
+  try{
+    const out={exported_at:new Date().toISOString()};
+    for(const [t,k] of [['categories','id'],['items','id'],['settings','key'],['discount_periods','id'],['customers','id'],['customer_payments','id'],['suppliers','id'],['supplier_payments','id'],['expenses','id'],['shifts','id']])out[t]=await pageAll(t+'?select=*',k);
+    out.orders=await pageAll('orders?select=*,order_items(*)','created_at');
+    const name='elbosho-backup-'+new Date().toISOString().slice(0,10)+'.json',file=new File([JSON.stringify(out)],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name})}catch(e){if(e.name!='AbortError')throw e}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+  }catch(e){alert('تعذر إنشاء النسخة الاحتياطية، حاول مرة أخرى')}
+  if(b){b.disabled=false;b.textContent='💾 تنزيل نسخة احتياطية الآن'}
+}
+async function relink(){
+  if(!confirm('سيتم فصل تطبيق المصادقة الحالي وربط واحد جديد. متابعة؟'))return;
+  try{const me=await gt('user');for(const f of (me.factors||[]))if(f.factor_type=='totp')await gt('factors/'+f.id,'DELETE');await mfaScreen()}catch(x){alert('تعذر إعادة الربط: '+x.message)}
+}
+
+/* is the cashier reachable? (it reports every ~20 seconds while a shift is open) */
+let COK=null;
+const cashWarn=()=>COK===false?'<div class="pn" style="margin-bottom:10px;border-color:var(--or)">⚠️ الكاشير غير متصل حالياً (قد تكون مشكلة في الاتصال). للطلب العاجل يُفضّل الاتصال هاتفياً. الطلب الذي ترسله يُحفظ ويظهر عند عودة الكاشير.</div>':'';
+async function chkCashier(){try{COK=(await rpc('cashier_online'))===true}catch(e){return}document.querySelectorAll('.cbn').forEach(e=>e.innerHTML=cashWarn())}
+setInterval(()=>{if(S&&V=='new'&&!$('#app').hidden)chkCashier()},20000);
 
 S?start():($('#lg').hidden=false);
 </script>
