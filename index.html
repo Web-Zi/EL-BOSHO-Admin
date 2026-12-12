@@ -664,7 +664,47 @@ window.addEventListener('appinstalled',()=>{
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 }
+let deferredInstallPrompt = null;
 
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+
+  const button = document.getElementById('installBtn');
+  if (button) button.hidden = false;
+});
+
+async function installPwa() {
+  if (!deferredInstallPrompt) {
+    alert('افتح قائمة Chrome ⋮ ثم اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.');
+    return;
+  }
+
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+
+  await promptEvent.prompt();
+  const result = await promptEvent.userChoice;
+
+  if (result.outcome === 'accepted') {
+    const button = document.getElementById('installBtn');
+    if (button) button.hidden = true;
+  }
+}
+
+window.addEventListener('appinstalled', () => {
+  const button = document.getElementById('installBtn');
+  if (button) button.hidden = true;
+  deferredInstallPrompt = null;
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(error => {
+      console.error('Service worker registration failed:', error);
+    });
+  });
+}
 S?start():($('#lg').hidden=false);
 </script>
 </body>
