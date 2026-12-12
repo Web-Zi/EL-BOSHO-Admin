@@ -1,82 +1,47 @@
-const CACHE_NAME = 'elbosho-admin-shell-v1';
-const shellUrl = new URL('./admin.html', self.registration.scope).toString();
+const CACHE = 'elbosho-admin-v2';
 
-const coreFiles = [
-  shellUrl,
-  new URL('./manifest.webmanifest', self.registration.scope).toString(),
-  new URL('./icons/icon-192.png', self.registration.scope).toString(),
-  new URL('./icons/icon-512.png', self.registration.scope).toString(),
-  new URL('./icons/icon-180.png', self.registration.scope).toString()
+const APP_FILES = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(coreFiles))
+    caches.open(CACHE).then(cache => cache.addAll(APP_FILES))
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const names = await caches.keys();
-
+    const keys = await caches.keys();
     await Promise.all(
-      names
-        .filter(name =>
-          name.startsWith('elbosho-admin-shell-') &&
-          name !== CACHE_NAME
-        )
-        .map(name => caches.delete(name))
+      keys
+        .filter(key => key.startsWith('elbosho-admin-') && key !== CACHE)
+        .map(key => caches.delete(key))
     );
-
     await self.clients.claim();
   })());
 });
 
 self.addEventListener('fetch', event => {
-  const request = event.request;
-
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          cache.put(shellUrl, response.clone());
-        }
-
-        return response;
-      } catch (error) {
-        return (
-          (await caches.match(request)) ||
-          (await caches.match(shellUrl)) ||
-          Response.error()
-        );
-      }
-    })());
-
+  if (
+    event.request.method !== 'GET' ||
+    new URL(event.request.url).origin !== self.location.origin
+  ) {
     return;
   }
 
-  if (coreFiles.includes(url.href)) {
-    event.respondWith((async () => {
-      const cached = await caches.match(request);
-      if (cached) return cached;
-
-      const response = await fetch(request);
-
-      if (response.ok) {
-        const cache = await caches.open(CACHE_NAME);
-        cache.put(request, response.clone());
-      }
-
-      return response;
-    })());
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(async () =>
+        (await caches.match(event.request)) ||
+        (await caches.match('./index.html'))
+      )
+    );
   }
 });
