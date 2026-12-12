@@ -83,6 +83,9 @@ label.chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15p
   <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
   <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" onkeydown="if(event.key=='Enter')login()">
   <button class="big" onclick="login()">دخول</button>
+  <button id="installBtn" class="big" onclick="installPwa()" hidden>
+  إضافة تطبيق الأدمن للشاشة الرئيسية
+</button>
   <button id="installBtn" class="big" onclick="installPwa()" hidden>إضافة تطبيق الأدمن للشاشة الرئيسية</button>
 </div>
 <div id="mf" hidden></div>
