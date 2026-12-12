@@ -1,11 +1,11 @@
 {
-  "id": "./admin.html",
+  "id": "./",
   "name": "EL-BOSHO Admin",
   "short_name": "EL-BOSHO",
   "description": "EL-BOSHO restaurant owner administration app",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./admin.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#fbf8f3",
